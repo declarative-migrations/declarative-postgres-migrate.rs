@@ -1,0 +1,5 @@
+{
+ "product":"daedalus-fab","schema":"public",
+ "tables":{"daedalus_client_log_snapshots":{"key":["id"],"columns":{"id":"text","dd_user_id":"text","log_entries_count":"integer","log_entries_size_bytes":"integer"},"min_rows":1}},
+ "invariants":[{"rule":"nonnegative","table":"daedalus_client_log_snapshots","column":"log_entries_count"},{"rule":"nonnegative","table":"daedalus_client_log_snapshots","column":"log_entries_size_bytes"}]
+}

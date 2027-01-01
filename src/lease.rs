@@ -231,7 +231,10 @@ impl PostgresMigrationLease {
             );
             ensure_session_lease_held(conn, key, &owner, &before).await?;
 
-            if let Err(error) = sqlx::raw_sql(statement).execute(&mut *conn).await {
+            if let Err(error) = sqlx::raw_sql(sqlx::AssertSqlSafe(statement.as_str()))
+                .execute(&mut *conn)
+                .await
+            {
                 let _ = sqlx::raw_sql("ROLLBACK").execute(&mut *conn).await;
                 return Err(anyhow::anyhow!(error)).with_context(|| {
                     format!(

@@ -1,8 +1,39 @@
-# Hardcoded ORES IDs: routine IDs at function entry; trace IDs inline at log calls.
+# The shared workflow fails during resolution before GitHub assigns a runner.
+# Mirror the steps at ores-otel/ores.otel.log@a90638c5dba2a59b1b77c9c55d4c60829b4480d8.
 name: ORES static observability IDs
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  ores-static-observability-ids:
-    uses: ores-otel/ores.otel.log/.github/workflows/ores-trace-contract-reusable.yml@a90638c5dba2a59b1b77c9c55d4c60829b4480d8
+  ores-trace-contract:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out consumer repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch pinned ORES trace contract checker
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/ores-otel/ores.otel.log/95dddae7a6994bbb8a02b20d7d0e1d02c3acc824/.github/ores-trace-contract.rs \
+            --output "$RUNNER_TEMP/ores-trace-contract.rs"
+
+          echo "6d9fe8ced99f10023c505e59a9407e70f76f651e68c5b50d985a1bec6f984fc9  $RUNNER_TEMP/ores-trace-contract.rs" | sha256sum --check --strict
+
+      - name: Build the contract checker
+        shell: bash
+        run: rustc --edition=2021 -D warnings -O -o "$RUNNER_TEMP/ores-trace-contract" "$RUNNER_TEMP/ores-trace-contract.rs"
+
+      - name: Self-test compatibility and generator invariants
+        shell: bash
+        run: |
+          rustc --edition=2021 -D warnings --test -o "$RUNNER_TEMP/ores-trace-contract-test" "$RUNNER_TEMP/ores-trace-contract.rs"
+          "$RUNNER_TEMP/ores-trace-contract-test"
+
+      - name: Verify static ORES trace and routine markers
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/ores-trace-contract" .

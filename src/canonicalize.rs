@@ -99,18 +99,18 @@ async fn canonicalize_on(
     // any def they break simply stays un-canonicalized.
     for catalog in catalogs.iter() {
         for schema in &catalog.schemas {
-            let _ = sqlx::raw_sql(&format!(
+            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "CREATE SCHEMA IF NOT EXISTS {}",
                 quote_ident(schema)
-            ))
+            )))
             .execute(&mut conn)
             .await;
         }
         for ext in &catalog.extensions {
-            let _ = sqlx::raw_sql(&format!(
+            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "CREATE EXTENSION IF NOT EXISTS {}",
                 quote_ident(ext)
-            ))
+            )))
             .execute(&mut conn)
             .await;
         }
@@ -120,11 +120,11 @@ async fn canonicalize_on(
                 .map(|l| quote_literal(l))
                 .collect::<Vec<_>>()
                 .join(", ");
-            let _ = sqlx::raw_sql(&format!(
+            let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                 "CREATE TYPE {}.{} AS ENUM ({labels_sql})",
                 quote_ident(&qname.schema),
                 quote_ident(&qname.name)
-            ))
+            )))
             .execute(&mut conn)
             .await;
         }
@@ -294,10 +294,12 @@ async fn create_scratch_table(
     table: &Table,
 ) -> Result<()> {
     let target = qualified(qname);
-    sqlx::raw_sql(&format!("DROP TABLE IF EXISTS {target} CASCADE"))
-        .execute(&mut *conn)
-        .await
-        .context("dropping previous scratch copy")?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP TABLE IF EXISTS {target} CASCADE"
+    )))
+    .execute(&mut *conn)
+    .await
+    .context("dropping previous scratch copy")?;
     let cols = table
         .columns
         .iter()
@@ -310,10 +312,12 @@ async fn create_scratch_table(
         })
         .collect::<Vec<_>>()
         .join(", ");
-    sqlx::raw_sql(&format!("CREATE TABLE {target} ({cols})"))
-        .execute(&mut *conn)
-        .await
-        .context("creating scratch copy")?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE TABLE {target} ({cols})"
+    )))
+    .execute(&mut *conn)
+    .await
+    .context("creating scratch copy")?;
     Ok(())
 }
 
@@ -325,9 +329,9 @@ async fn round_trip_check(
     def: &str,
 ) -> Result<String> {
     let target = qualified(qname);
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {target} ADD CONSTRAINT _dpm_canon_check {def}"
-    ))
+    )))
     .execute(&mut *conn)
     .await
     .context("ADD CONSTRAINT failed")?;
@@ -339,9 +343,9 @@ async fn round_trip_check(
     .fetch_one(&mut *conn)
     .await
     .context("reading back canonical constraint def")?;
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {target} DROP CONSTRAINT _dpm_canon_check"
-    ))
+    )))
     .execute(&mut *conn)
     .await
     .context("DROP CONSTRAINT failed")?;
@@ -355,7 +359,7 @@ async fn round_trip_index(
     qname: &QName,
     def: &str,
 ) -> Result<String> {
-    sqlx::raw_sql(def)
+    sqlx::raw_sql(sqlx::AssertSqlSafe(def))
         .execute(&mut *conn)
         .await
         .context("CREATE INDEX failed")?;
@@ -372,7 +376,7 @@ async fn round_trip_index(
     .fetch_one(&mut *conn)
     .await
     .context("reading back canonical index def")?;
-    sqlx::raw_sql(&format!("DROP INDEX {}", row.0))
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!("DROP INDEX {}", row.0)))
         .execute(&mut *conn)
         .await
         .context("DROP INDEX failed")?;
@@ -390,10 +394,10 @@ async fn round_trip_generated(
     expr: &str,
 ) -> Result<String> {
     let target = qualified(qname);
-    sqlx::raw_sql(&format!(
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "ALTER TABLE {target} ADD COLUMN _dpm_canon_gen {col_type} \
          GENERATED ALWAYS AS ({expr}) STORED"
-    ))
+    )))
     .execute(&mut *conn)
     .await
     .context("ADD generated COLUMN failed")?;
@@ -407,10 +411,12 @@ async fn round_trip_generated(
     .fetch_one(&mut *conn)
     .await
     .context("reading back canonical generation expression")?;
-    sqlx::raw_sql(&format!("ALTER TABLE {target} DROP COLUMN _dpm_canon_gen"))
-        .execute(&mut *conn)
-        .await
-        .context("DROP generated COLUMN failed")?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "ALTER TABLE {target} DROP COLUMN _dpm_canon_gen"
+    )))
+    .execute(&mut *conn)
+    .await
+    .context("DROP generated COLUMN failed")?;
     Ok(row.0)
 }
 
@@ -423,10 +429,12 @@ async fn round_trip_view(conn: &mut sqlx::postgres::PgConnection, def: &str) -> 
         .execute(&mut *conn)
         .await
         .ok();
-    sqlx::raw_sql(&format!("CREATE VIEW public._dpm_canon_view AS {def}"))
-        .execute(&mut *conn)
-        .await
-        .context("CREATE VIEW failed")?;
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE VIEW public._dpm_canon_view AS {def}"
+    )))
+    .execute(&mut *conn)
+    .await
+    .context("CREATE VIEW failed")?;
     let row: (String,) = sqlx::query_as(
         "SELECT pg_catalog.pg_get_viewdef('public._dpm_canon_view'::regclass, true)",
     )
