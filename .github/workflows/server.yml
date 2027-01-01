@@ -61,7 +61,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        rust: ["1.88.0", "1.89.0", "1.90.0", "1.91.0", "stable"]
+        # The locked SQLx 0.9 graph requires Rust 1.94 or later.
+        rust: ["1.94.0", "1.95.0", "1.96.0", "1.97.1", "stable"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30

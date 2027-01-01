@@ -16,7 +16,9 @@ fn migration_executor_declares_the_shared_coordination_package() {
 #[test]
 fn migration_executor_does_not_import_a_concrete_distributed_lease_provider() {
     for path in ["Cargo.toml", "Cargo.lock", ".zpkg.toml"] {
-        let text = fs::read_to_string(path).unwrap_or_default().to_ascii_lowercase();
+        let text = fs::read_to_string(path)
+            .unwrap_or_default()
+            .to_ascii_lowercase();
         for forbidden in [
             "fiducia-client",
             "fiducia_client",
