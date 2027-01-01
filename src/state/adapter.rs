@@ -20,7 +20,7 @@ impl Engine {
             "unsupported database"
         );
         let mut conn = introspect::connect(url).await?;
-        sqlx::raw_sql("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL row_security=off; SET LOCAL statement_timeout='120s'").execute(&mut conn).await?;
+        sqlx::raw_sql("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL row_security=off; SET LOCAL statement_timeout='120s'; SET LOCAL TIME ZONE 'UTC'; SET LOCAL datestyle='ISO, YMD'").execute(&mut conn).await?;
         Ok(Self::Postgres(conn))
     }
     pub fn name(&self) -> &'static str {
@@ -128,6 +128,47 @@ impl Engine {
  Self::Postgres(db)=>sqlx::query_scalar("SELECT a.attname::text FROM pg_index i JOIN pg_class r ON r.oid=i.indrelid JOIN pg_namespace n ON n.oid=r.relnamespace CROSS JOIN LATERAL unnest(i.indkey) WITH ORDINALITY k(num,pos) JOIN pg_attribute a ON a.attrelid=r.oid AND a.attnum=k.num WHERE i.indisprimary AND i.indisvalid AND k.pos<=i.indnkeyatts AND n.nspname=$1 AND r.relname=$2 ORDER BY k.pos").bind(ns).bind(t).fetch_all(db).await?
  })
     }
+    // Keep numeric(38,0) in PostgreSQL through aggregation. A group total
+    // may exceed even 128 bits before all its credits have been posted.
+    pub async fn check_postings(
+        &mut self,
+        ns: &str,
+        table: &str,
+        group: &[String],
+        direction: &str,
+        amount: &str,
+    ) -> Result<()> {
+        let Self::Postgres(db) = self else {
+            bail!("postings require PostgreSQL")
+        };
+        for field in [ns, table, direction, amount]
+            .into_iter()
+            .chain(group.iter().map(String::as_str))
+        {
+            ident(field)?;
+        }
+        ensure!(!group.is_empty(), "missing posting group");
+        let keys = group
+            .iter()
+            .map(|k| quoted(k))
+            .collect::<Vec<_>>()
+            .join(",");
+        let nulls = group
+            .iter()
+            .map(|k| format!("{} IS NULL", quoted(k)))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+        let d = quoted(direction);
+        let a = quoted(amount);
+        let query = format!("SELECT EXISTS(SELECT 1 FROM {}.{} GROUP BY {keys}
+            HAVING {nulls} OR bool_or({a} IS NULL OR {a} <= 0 OR {d} IS NULL OR {d}::text NOT IN ('credit','debit'))
+            OR sum(CASE WHEN {d}::text='debit' THEN {a} ELSE -{a} END) <> 0)",quoted(ns),quoted(table));
+        let bad: bool = sqlx::query_scalar(AssertSqlSafe(query))
+            .fetch_one(db)
+            .await?;
+        ensure!(!bad, "invalid or unbalanced postings");
+        Ok(())
+    }
     pub async fn projection(
         &mut self,
         ns: &str,
@@ -150,7 +191,11 @@ impl Engine {
                     !exhaustive || names.len() == cols.len(),
                     "unmapped SQLite column in {t}"
                 );
-                for (col, _) in cols {
+                for (col, kind) in cols {
+                    ensure!(
+                        matches!(kind, Kind::Text | Kind::Integer | Kind::Boolean),
+                        "PostgreSQL-only type"
+                    );
                     ident(col)?;
                     ensure!(names.contains(col), "missing SQLite column {t}.{col}");
                     expressions.push(format!("CAST({} AS TEXT)", quoted(col)));
@@ -162,7 +207,22 @@ impl Engine {
                 quoted(t)
             }
             Self::Postgres(db) => {
-                let types:Map<String,String>=sqlx::query_as::<_,(String,String)>("SELECT a.attname::text,y.typname::text FROM pg_attribute a JOIN pg_class r ON r.oid=a.attrelid JOIN pg_namespace n ON n.oid=r.relnamespace JOIN pg_type y ON y.oid=a.atttypid WHERE n.nspname=$1 AND r.relname=$2 AND a.attnum>0 AND NOT a.attisdropped AND r.relkind IN ('r','p')").bind(ns).bind(t).fetch_all(db).await?.into_iter().collect();
+                let types: Map<String, String> = sqlx::query_as::<_, (String, String)>(
+                    "SELECT a.attname::text, CASE WHEN y.typtype='e' THEN 'enum'
+                     WHEN y.typnamespace <> 'pg_catalog'::regnamespace THEN 'unsupported'
+                     WHEN y.typname='numeric' THEN format_type(a.atttypid,a.atttypmod)
+                     ELSE y.typname::text END
+                     FROM pg_attribute a JOIN pg_class r ON r.oid=a.attrelid
+                     JOIN pg_namespace n ON n.oid=r.relnamespace JOIN pg_type y ON y.oid=a.atttypid
+                     WHERE n.nspname=$1 AND r.relname=$2 AND a.attnum>0 AND NOT a.attisdropped
+                     AND r.relkind IN ('r','p')",
+                )
+                .bind(ns)
+                .bind(t)
+                .fetch_all(db)
+                .await?
+                .into_iter()
+                .collect();
                 ensure!(
                     !exhaustive || types.len() == cols.len(),
                     "unmapped Postgres column in {t}"
@@ -174,7 +234,13 @@ impl Engine {
                         match kind {
                             Kind::Integer => matches!(ty.as_str(), "int2" | "int4" | "int8"),
                             Kind::Boolean => ty == "bool",
-                            Kind::Text => matches!(ty.as_str(), "text" | "varchar" | "uuid"),
+                            Kind::Text => matches!(
+                                ty.as_str(),
+                                "text" | "varchar" | "uuid" | "bpchar" | "enum"
+                            ),
+                            Kind::Jsonb => ty == "jsonb",
+                            Kind::Timestamptz => ty == "timestamptz",
+                            Kind::MinorUnits => ty == "numeric(38,0)",
                         },
                         "unsupported PostgreSQL type for {t}.{col}"
                     );

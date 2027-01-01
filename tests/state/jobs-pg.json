@@ -1,0 +1,17 @@
+{
+  "product": "daedalus-jobs", "schema": "daedalus",
+  "tables": {
+    "fabrication_job_executions": {
+      "key": ["job_id"], "min_rows": 1,
+      "columns": {
+        "job_id": "text", "tenant_id": "text", "state": "text", "checkpoint_version": "integer",
+        "checkpoint": "jsonb", "attempt_count": "integer", "max_attempts": "integer"
+      }
+    }
+  },
+  "invariants": [
+    {"rule":"nonnegative","table":"fabrication_job_executions","column":"checkpoint_version"},
+    {"rule":"one_of","table":"fabrication_job_executions","column":"state",
+     "values":["queued","running","retry_wait","succeeded","failed","cancelled"]}
+  ]
+}

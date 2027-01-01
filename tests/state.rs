@@ -148,3 +148,79 @@ async fn postgres_acl_and_owner_drift() -> Result<()> {
     assert_ne!(grant["access"], owner["access"]);
     Ok(())
 }
+
+#[tokio::test]
+async fn postgres_product_projections() -> Result<()> {
+    let Ok(url) = std::env::var("DPM_TEST_DATABASE_URL") else {
+        return Ok(());
+    };
+    let shadow = dpm::source::ShadowDb::create(&url, false).await?;
+    let result = qualify(&shadow.url).await;
+    shadow.drop_db().await;
+    result
+}
+
+async fn qualify(url: &str) -> Result<()> {
+    let mut db = sqlx::PgConnection::connect(url).await?;
+    sqlx::raw_sql(include_str!("state/products-pg.sql"))
+        .execute(&mut db)
+        .await?;
+    for (spec, mutation, column) in [
+        (
+            include_str!("state/consent-pg.json"),
+            "UPDATE user_consents SET granted='{}'",
+            "granted",
+        ),
+        (
+            include_str!("state/jobs-pg.json"),
+            "UPDATE daedalus.fabrication_job_executions SET checkpoint='{}'",
+            "checkpoint",
+        ),
+        (
+            include_str!("state/postings-pg.json"),
+            "UPDATE postings SET amount_minor=amount_minor+1",
+            "amount_minor",
+        ),
+    ] {
+        let contract = Contract::parse(spec.as_bytes())?;
+        let tmp = tempfile::tempdir()?;
+        let (a, b, c) = (
+            tmp.path().join("before"),
+            tmp.path().join("after"),
+            tmp.path().join("drift"),
+        );
+        let desired = schema(url, &contract.schema).await?;
+        capture(&contract, url, "same", &a, true).await?;
+        capture(&contract, url, "same", &b, false).await?;
+        assert!(
+            compare(&contract, Before(&a), After(&b), Desired(&desired))
+                .await?
+                .passed
+        );
+        sqlx::raw_sql(mutation).execute(&mut db).await?;
+        capture(&contract, url, "same", &c, false).await?;
+        let r = compare(&contract, Before(&a), After(&c), Desired(&desired)).await?;
+        assert!(!r.passed && r.schema_drift.is_empty() && !r.access_drift);
+        let table = contract.tables.keys().next().unwrap();
+        assert_eq!(
+            serde_json::to_value(&r)?["tables"][table][2]["changed_fields"][column],
+            if column == "amount_minor" { 8 } else { 1 }
+        );
+    }
+    let tmp = tempfile::tempdir()?;
+    let ledger = Contract::parse(include_bytes!("state/postings-pg.json"))?;
+    sqlx::raw_sql("UPDATE postings SET currency='EUR' WHERE id=1")
+        .execute(&mut db)
+        .await?;
+    let err = capture(&ledger, url, "same", &tmp.path().join("split"), false)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("unbalanced postings"));
+    sqlx::raw_sql("UPDATE postings SET currency='USD'; ALTER TABLE postings ALTER COLUMN amount_minor TYPE numeric(40,2)").execute(&mut db).await?;
+    let err = capture(&ledger, url, "same", &tmp.path().join("fraction"), false)
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("unsupported PostgreSQL type"));
+    db.close().await?;
+    Ok(())
+}

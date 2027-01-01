@@ -1,0 +1,17 @@
+{
+  "product": "quaestor-postings", "schema": "public",
+  "tables": {
+    "postings": {
+      "key": ["id"], "min_rows": 1, "exhaustive": true,
+      "columns": {
+        "id": "integer", "transaction_id": "text", "tenant_id": "text", "shard_key": "integer",
+        "account_id": "text", "direction": "text", "amount_minor": "minor_units", "currency": "text",
+        "source": "text", "source_event_id": "text", "posted_at": "timestamptz", "metadata": "jsonb"
+      }
+    }
+  },
+  "invariants": [
+    {"rule":"postings","table":"postings","group":["tenant_id","transaction_id","currency"],
+     "amount":"amount_minor","direction":"direction"}
+  ]
+}
