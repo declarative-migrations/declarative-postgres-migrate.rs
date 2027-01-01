@@ -75,7 +75,7 @@ and transaction identity where appropriate. The small product cases in
 and Daedalus telemetry fields. They do not certify a deployed service.
 
 SQLite checks the stored declarations of user objects, ignoring internal and
-D1 bookkeeping tables. Different formatting can report drift. D1 REST
+D1 bookkeeping tables. Both SQLite and D1 ignore comments and collapse whitespace outside quoted tokens. Punctuation and expression rewrites can still report drift. D1 REST
 `d1-schema` runs one fixed SELECT with CLOUDFLARE_ACCOUNT_ID, D1_DATABASE_ID
 and D1_READ_TOKEN. Use a consistent D1 export restored in an isolated SQLite
 environment for row verification. `materialize NEW.db FILE.sql ...` runs

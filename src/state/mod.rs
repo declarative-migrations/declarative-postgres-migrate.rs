@@ -14,6 +14,7 @@ use std::{
 mod adapter;
 mod compare;
 pub mod rollout;
+mod sqlite_ddl;
 use adapter::Engine;
 pub use adapter::{d1_schema, materialize, schema};
 pub use compare::{compare, verify_rows, After, Before, Desired, Receipt};

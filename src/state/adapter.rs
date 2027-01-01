@@ -55,7 +55,7 @@ impl Engine {
                             row.try_get::<String, _>(0)?,
                             row.try_get::<String, _>(1)?
                         ),
-                        digest(&row.try_get::<String, _>(2)?)?,
+                        sqlite_ddl::fingerprint(&row.try_get::<String, _>(2)?)?,
                     );
                 }
                 Ok((objects, String::new()))
@@ -232,7 +232,10 @@ pub async fn d1_schema(account: &str, id: &str, token: &str) -> Result<Value> {
         );
         ensure!(
             objects
-                .insert(key, digest(&row["sql"].as_str().context("definition")?)?)
+                .insert(
+                    key,
+                    sqlite_ddl::fingerprint(row["sql"].as_str().context("definition")?)?
+                )
                 .is_none(),
             "duplicate catalog object"
         );
