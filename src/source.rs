@@ -128,10 +128,10 @@ impl ShadowDb {
                 )
             })?;
         let database_flavor = introspect::detect_database_flavor(&mut admin).await?;
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "CREATE DATABASE {}",
             crate::model::quote_ident(&db_name)
-        ))
+        )))
         .execute(&mut admin)
         .await
         .context("CREATE DATABASE on shadow server failed (the role needs CREATEDB)")?;
@@ -164,7 +164,7 @@ impl ShadowDb {
                 skipped += 1;
                 continue;
             }
-            sqlx::raw_sql(stmt)
+            sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.as_str()))
                 .execute(&mut conn)
                 .await
                 .with_context(|| {
@@ -191,19 +191,27 @@ impl ShadowDb {
                     "DROP DATABASE IF EXISTS {} CASCADE",
                     crate::model::quote_ident(&self.db_name)
                 );
-                let _ = sqlx::raw_sql(&stmt).execute(&mut admin).await;
+                let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.as_str()))
+                    .execute(&mut admin)
+                    .await;
             } else {
                 let stmt = format!(
                     "DROP DATABASE IF EXISTS {} WITH (FORCE)",
                     crate::model::quote_ident(&self.db_name)
                 );
-                if sqlx::raw_sql(&stmt).execute(&mut admin).await.is_err() {
+                if sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.as_str()))
+                    .execute(&mut admin)
+                    .await
+                    .is_err()
+                {
                     // FORCE needs PG 13+; retry plain.
                     let stmt = format!(
                         "DROP DATABASE IF EXISTS {}",
                         crate::model::quote_ident(&self.db_name)
                     );
-                    let _ = sqlx::raw_sql(&stmt).execute(&mut admin).await;
+                    let _ = sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.as_str()))
+                        .execute(&mut admin)
+                        .await;
                 }
             }
             if self.verbose {

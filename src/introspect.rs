@@ -279,7 +279,7 @@ async fn load_enums(conn: &mut PgConnection, schemas: &[String], cat: &mut Catal
          GROUP BY 1, 2",
         not_ext("pg_type", "t.oid")
     );
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -303,7 +303,7 @@ async fn load_tables(conn: &mut PgConnection, schemas: &[String], cat: &mut Cata
            AND n.nspname = ANY($1) AND {}",
         not_ext("pg_class", "c.oid")
     );
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -376,7 +376,7 @@ async fn load_columns(
            AND n.nspname = ANY($1) \
          ORDER BY n.nspname, c.relname, a.attnum"
     );
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -431,7 +431,7 @@ async fn load_constraints(
          WHERE con.contype IN ('p', 'u', 'c', 'f', 'x') \
            AND n.nspname = ANY($1)"
         .to_string();
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -474,7 +474,7 @@ async fn load_indexes(
            AND NOT i.indisprimary \
            AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint con WHERE con.conindid = i.indexrelid)"
         .to_string();
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -509,7 +509,7 @@ async fn load_policies(
                 coalesce(roles::text[], '{}') AS roles, qual, with_check \
          FROM pg_catalog.pg_policies WHERE schemaname = ANY($1)"
         .to_string();
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -557,7 +557,7 @@ async fn load_sequences(
                AND d.deptype IN ('a', 'i'))",
         not_ext("pg_class", "c.oid")
     );
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -592,7 +592,7 @@ async fn load_views(
          WHERE c.relkind IN ('v', 'm') AND n.nspname = ANY($1) AND {}",
         not_ext("pg_class", "c.oid")
     );
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -722,7 +722,7 @@ async fn load_functions(
          ORDER BY n.nspname, p.proname, p.oid",
         not_ext("pg_proc", "p.oid")
     );
-    let rows = sqlx::query(&sql)
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?;
@@ -734,7 +734,7 @@ async fn load_functions(
                 cockroach_procedures.entry(q.clone())
             {
                 let show = format!("SHOW CREATE PROCEDURE {}", q.sql());
-                let defs = sqlx::query(&show)
+                let defs = sqlx::query(sqlx::AssertSqlSafe(show.as_str()))
                     .fetch_all(&mut *conn)
                     .await
                     .with_context(|| format!("deparsing CockroachDB procedure {}", q.label()))?
@@ -805,7 +805,7 @@ async fn load_triggers(
          JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace \
          WHERE NOT t.tgisinternal AND n.nspname = ANY($1)"
         .to_string();
-    for row in sqlx::query(&sql)
+    for row in sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
         .bind(schemas)
         .fetch_all(&mut *conn)
         .await?
@@ -839,7 +839,7 @@ async fn load_cockroach_triggers(
     let tables: Vec<QName> = cat.tables.keys().cloned().collect();
     for table in tables {
         let show = format!("SHOW TRIGGERS FROM {}", table.sql());
-        for row in sqlx::query(&show)
+        for row in sqlx::query(sqlx::AssertSqlSafe(show.as_str()))
             .fetch_all(&mut *conn)
             .await
             .with_context(|| format!("listing CockroachDB triggers on {}", table.label()))?
@@ -851,7 +851,7 @@ async fn load_cockroach_triggers(
                 quote_ident(&name),
                 table.sql()
             );
-            let def: String = sqlx::query(&show_create)
+            let def: String = sqlx::query(sqlx::AssertSqlSafe(show_create.as_str()))
                 .fetch_one(&mut *conn)
                 .await
                 .with_context(|| {

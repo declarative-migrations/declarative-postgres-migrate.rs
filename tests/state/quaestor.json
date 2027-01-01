@@ -1,0 +1,5 @@
+{
+ "product":"quaestor-ledger","schema":"public",
+ "tables":{"journal_entry":{"key":["id"],"columns":{"id":"text","account_id":"text","owner_id":"text","amount_minor":"integer","direction":"text"},"min_rows":1}},
+ "invariants":[{"rule":"nonnegative","table":"journal_entry","column":"amount_minor"},{"rule":"one_of","table":"journal_entry","column":"direction","values":["debit","credit"]}]
+}

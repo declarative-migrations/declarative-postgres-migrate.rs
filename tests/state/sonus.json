@@ -1,0 +1,5 @@
+{
+ "product":"sonus-auris","schema":"sonus_auris",
+ "tables":{"user_consents":{"key":["id"],"columns":{"id":"text","user_id":"text","granted":"boolean","consent_version":"text"},"min_rows":1}},
+ "invariants":[{"rule":"required","table":"user_consents","column":"user_id"},{"rule":"required","table":"user_consents","column":"granted"}]
+}

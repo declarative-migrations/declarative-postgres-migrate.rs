@@ -98,10 +98,12 @@ async fn script_cannot_continue_after_dynamically_releasing_lease() {
     let qualified_table = format!("public.{table}");
 
     let mut cleanup = PgConnection::connect(&url).await.unwrap();
-    sqlx::raw_sql(&format!("DROP TABLE IF EXISTS {qualified_table}"))
-        .execute(&mut cleanup)
-        .await
-        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP TABLE IF EXISTS {qualified_table}"
+    )))
+    .execute(&mut cleanup)
+    .await
+    .unwrap();
     cleanup.close().await.unwrap();
 
     // The lease-control name is assembled at runtime, proving that the
@@ -140,9 +142,11 @@ async fn script_cannot_continue_after_dynamically_releasing_lease() {
         !exists,
         "a statement after lease loss was executed: {qualified_table}"
     );
-    sqlx::raw_sql(&format!("DROP TABLE IF EXISTS {qualified_table}"))
-        .execute(&mut verifier)
-        .await
-        .unwrap();
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP TABLE IF EXISTS {qualified_table}"
+    )))
+    .execute(&mut verifier)
+    .await
+    .unwrap();
     verifier.close().await.unwrap();
 }

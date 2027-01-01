@@ -309,7 +309,10 @@ pub async fn apply_script(url: &str, sql: &str) -> Result<ApplyReport> {
     let statements = split_statements(sql);
     let mut executed = 0usize;
     for (i, stmt) in statements.iter().enumerate() {
-        if let Err(err) = sqlx::raw_sql(stmt).execute(&mut conn).await {
+        if let Err(err) = sqlx::raw_sql(sqlx::AssertSqlSafe(stmt.as_str()))
+            .execute(&mut conn)
+            .await
+        {
             let _ = sqlx::raw_sql("ROLLBACK").execute(&mut conn).await;
             let _ = conn.close().await;
             return Err(anyhow::anyhow!(err)).with_context(|| {

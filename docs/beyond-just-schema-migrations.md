@@ -1,8 +1,8 @@
 # Beyond schema migrations: a plan for data migrations
 
-Status: **design document — nothing here is implemented.** dpm v0.x is schema-only by
-deliberate scope. This is the plan for the data layer, written down so the schema layer
-keeps growing the right seams.
+The [Rust state CLI](state.md) implements scoped snapshot comparison, invariant
+checks and local rollout steps. The sampling and transform commands below
+remain proposed extensions.
 
 ## Why data migrations are a different problem
 
