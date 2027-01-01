@@ -122,10 +122,10 @@ pub async fn apply(db_path: &Path, step: &Step, approval: &str) -> Result<u64> {
         }
         Step::Expand { column, kind, .. } => {
             ident(column)?;
-            let storage = if *kind == Kind::Text {
-                "TEXT"
-            } else {
-                "INTEGER"
+            let storage = match kind {
+                Kind::Text => "TEXT",
+                Kind::Integer | Kind::Boolean => "INTEGER",
+                _ => bail!("PostgreSQL-only type"),
             };
             let ty: Option<String> =
                 sqlx::query_scalar("SELECT type FROM pragma_table_xinfo(?) WHERE name=?")

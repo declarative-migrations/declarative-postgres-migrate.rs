@@ -65,14 +65,34 @@ table must lack visibility. Its expected post-state includes the exact declared
 default. Any different value, deleted row or extra key fails. Set exhaustive
 on every table that must reject unmapped columns. Otherwise only the listed
 columns participate. No implicit inclusion of unrelated tables. Both engines
-discover the primary key and check its order. Supported logical types are text
-(including canonical PostgreSQL UUID text), signed 64-bit integer and boolean.
+discover the primary key and check its order. Portable logical types are text
+(including PostgreSQL UUID, CHAR and enum labels), signed 64-bit integer and boolean.
 SQLite uses integer zero/one for booleans. Rules include required, one_of,
 nonnegative and balanced. The last groups signed integers by specified columns,
 rejects overflow and requires zero totals. Define groups with tenant, currency
-and transaction identity where appropriate. The small product cases in
-`tests/state` are synthetic projections of Sonus consent, Quaestor journal
-and Daedalus telemetry fields. They do not certify a deployed service.
+and transaction identity where appropriate.
+
+PostgreSQL also supports `jsonb`, `timestamptz` and `minor_units` for preservation.
+It hashes PostgreSQL JSONB output as text, keeping JSON null distinct from
+SQL NULL and avoiding conversion through floating point. Rendering changes
+between server versions can flag drift. Timestamps use UTC and ISO output.
+Minor units require nonnegative NUMERIC(38,0) with all digits preserved.
+These three types are excluded from local SQLite changes and default synthesis.
+
+The PostgreSQL fixtures under `tests/state` use synthetic rows and the following
+scoped contracts. They do not certify a deployed service.
+
+| Contract | Projection | Failure case |
+| --- | --- | --- |
+| consent-pg.json | Sonus public.user_consents including JSONB permissions and acceptance time | Consent document replaced |
+| postings-pg.json | Quaestor public.postings including amount, direction, transaction, tenant and currency | One unit added to both sides, one posting moved to another currency, fractional scale introduced |
+| jobs-pg.json | Daedalus fabrication job state, attempts and JSONB checkpoint | Checkpoint erased |
+
+The `postings` invariant requires positive amounts and debit or credit directions.
+It computes signed sums using PostgreSQL exact arithmetic in the capture
+transaction. Each group must have non-null keys and a zero total. A balanced
+edit still fails the separate row comparison. The simpler SQLite cases exercise
+validation behavior only. Use the PostgreSQL profiles for the types above.
 
 SQLite checks the stored declarations of user objects, ignoring internal and
 D1 bookkeeping tables. Both SQLite and D1 ignore comments and collapse whitespace outside quoted tokens. Punctuation and expression rewrites can still report drift. D1 REST

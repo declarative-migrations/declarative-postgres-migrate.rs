@@ -47,6 +47,9 @@ pub enum Kind {
     Text,
     Integer,
     Boolean,
+    Jsonb,
+    MinorUnits,
+    Timestamptz,
 }
 #[derive(Deserialize, Serialize, Debug)]
 #[serde(tag = "rule", rename_all = "snake_case", deny_unknown_fields)]
@@ -67,6 +70,12 @@ pub enum Invariant {
     Balanced {
         table: String,
         group: Vec<String>,
+        amount: String,
+    },
+    Postings {
+        table: String,
+        group: Vec<String>,
+        direction: String,
         amount: String,
     },
 }
@@ -119,11 +128,21 @@ impl Contract {
                 Invariant::Required { table, column }
                 | Invariant::Nonnegative { table, column }
                 | Invariant::OneOf { table, column, .. } => (table, column),
-                Invariant::Balanced { table, amount, .. } => (table, amount),
+                Invariant::Balanced { table, amount, .. }
+                | Invariant::Postings { table, amount, .. } => (table, amount),
             };
             let t = c.tables.get(name).context("unknown rule table")?;
             let kind = t.columns.get(col).context("unknown rule column")?;
             match rule {
+                Invariant::Postings {
+                    group, direction, ..
+                } => ensure!(
+                    *kind == Kind::MinorUnits
+                        && t.columns.get(direction) == Some(&Kind::Text)
+                        && !group.is_empty()
+                        && group.iter().all(|x| t.columns.contains_key(x)),
+                    "invalid posting rule"
+                ),
                 Invariant::Balanced { group, .. } => ensure!(
                     *kind == Kind::Integer
                         && !group.is_empty()
@@ -149,12 +168,20 @@ impl Kind {
             Self::Text => x.is_string(),
             Self::Integer => x.is_i64(),
             Self::Boolean => x.is_boolean(),
+            Self::Jsonb | Self::MinorUnits | Self::Timestamptz => false,
         }
     }
     fn decode(self, x: Option<String>) -> Result<Value> {
         let Some(x) = x else { return Ok(Value::Null) };
         Ok(match self {
-            Self::Text => Value::String(x),
+            Self::Text | Self::Jsonb | Self::Timestamptz => Value::String(x),
+            Self::MinorUnits => {
+                ensure!(
+                    !x.is_empty() && x.len() <= 38 && x.bytes().all(|c| c.is_ascii_digit()),
+                    "invalid minor units"
+                );
+                Value::String(x)
+            }
             Self::Integer => Value::from(x.parse::<i64>().context("invalid integer")?),
             Self::Boolean => Value::Bool(match x.as_str() {
                 "true" | "1" => true,
@@ -255,6 +282,21 @@ pub async fn capture(
         let query = source
             .projection(&c.schema, name, &cols, t.exhaustive)
             .await?;
+        for rule in &c.invariants {
+            if let Invariant::Postings {
+                table,
+                group,
+                direction,
+                amount,
+            } = rule
+            {
+                if table == name {
+                    source
+                        .check_postings(&c.schema, name, group, direction, amount)
+                        .await?;
+                }
+            }
+        }
         let sqlite = matches!(source, Engine::Sqlite(_));
         let mut n = 0;
         macro_rules! scan {

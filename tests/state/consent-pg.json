@@ -1,0 +1,13 @@
+{
+  "product": "sonus-consent", "schema": "public",
+  "tables": {
+    "user_consents": {
+      "key": ["id"], "min_rows": 1, "exhaustive": true,
+      "columns": {
+        "id": "text", "user_id": "text", "device_id": "text", "consent_version": "text",
+        "platform": "text", "granted": "jsonb", "accepted_at": "timestamptz", "created_at": "timestamptz"
+      }
+    }
+  },
+  "invariants": [{"rule":"required","table":"user_consents","column":"granted"}]
+}
